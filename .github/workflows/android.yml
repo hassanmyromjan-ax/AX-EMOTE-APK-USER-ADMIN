@@ -1,0 +1,59 @@
+name: Android APK Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'source.zip'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract Android project ZIP
+        shell: bash
+        run: |
+          if [[ ! -f source.zip ]]; then
+            echo 'Upload the complete Android project archive as source.zip.' >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/android-source"
+          unzip -q source.zip -d "$RUNNER_TEMP/android-source"
+          settings_file="$(find "$RUNNER_TEMP/android-source" -type f -name settings.gradle.kts -print -quit)"
+          if [[ -z "$settings_file" ]]; then
+            echo 'The ZIP does not contain settings.gradle.kts.' >&2
+            exit 1
+          fi
+          project_dir="$(dirname "$settings_file")"
+          rsync -a --exclude '/.github/' "$project_dir"/ "$GITHUB_WORKSPACE"/
+          if [[ ! -f app/google-services.json ]]; then
+            echo 'Missing app/google-services.json. Add the Firebase Android config to the project ZIP.' >&2
+            exit 1
+          fi
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK packages
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build Viewer and Admin APKs
+        run: gradle assembleViewerDebug assembleAdminDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ax-emote-viewer-and-admin-apks
+          path: |
+            app/build/outputs/apk/viewer/debug/*.apk
+            app/build/outputs/apk/admin/debug/*.apk
+          if-no-files-found: error
