@@ -49,7 +49,7 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" "platforms;android-35" "build-tools;35.0.0"
       - name: Build Viewer and Admin APKs
-        run: gradle assembleViewerDebug assembleAdminDebug
+        run: gradle assembleViewerDebug assembleAdminDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: ax-emote-viewer-and-admin-apks
